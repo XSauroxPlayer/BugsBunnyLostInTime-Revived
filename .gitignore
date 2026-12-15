@@ -1,0 +1,10 @@
+# the game and everything derived from it stays out of git
+iso/
+extracted/
+decomp/
+game/
+dist/
+scratch/
+build/
+*.log
+__pycache__/
