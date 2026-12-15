@@ -164,6 +164,30 @@ static BOOL WINAPI my_SetWindowPos(HWND hwnd, HWND after, int x, int y, int w, i
     return real_SetWindowPos(hwnd, after, x, y, w, h, flags);
 }
 
+/* ---- renderer guard ----
+   FUN_0040e820 makes the window and the renderer, at start and again after the game's options change (FUN_0040dda0);
+   its first call is LoadStringA (returning to 0x40e84a). Whatever the options say, it gets ours: OpenGL (2), no
+   exclusive full screen, our size (config.pc in memory: +0x04, +0x18, +0x10, +0x14). The software renderers would
+   need a DirectDraw we do not provide. */
+
+static int (WINAPI *real_LoadStringA)(HINSTANCE, UINT, LPSTR, int);
+
+static int WINAPI my_LoadStringA(HINSTANCE inst, UINT id, LPSTR buf, int size)
+{
+    if ((DWORD)_ReturnAddress() == 0x40e84a) {
+        screen_settings();
+        int *cfg = (int *)0x9ca820;
+        if (cfg[1] != 2 || cfg[6] != 0 || cfg[4] != g_set.width || cfg[5] != g_set.height)
+            log_line("renderer %d, fullscreen %d, %dx%d asked: OpenGL in our window at %dx%d", cfg[1], cfg[6], cfg[4],
+                     cfg[5], g_set.width, g_set.height);
+        cfg[1] = 2;
+        cfg[6] = 0;
+        cfg[4] = g_set.width;
+        cfg[5] = g_set.height;
+    }
+    return real_LoadStringA(inst, id, buf, size);
+}
+
 /* ---- timing ---- */
 
 static BOOL (WINAPI *real_QueryPerformanceCounter)(LARGE_INTEGER *);
@@ -303,6 +327,7 @@ void hooks_install(HMODULE exe)
     hook_iat(exe, "USER32.dll", "GetForegroundWindow", my_GetForegroundWindow, (void **)&real_GetForegroundWindow);
     hook_iat(exe, "USER32.dll", "GetKeyboardState", my_GetKeyboardState, (void **)&real_GetKeyboardState);
     if (g_known_build) {
+        hook_iat(exe, "USER32.dll", "LoadStringA", my_LoadStringA, (void **)&real_LoadStringA);
         LARGE_INTEGER f;
         QueryPerformanceFrequency(&f);
         g_qpf = f.QuadPart;
